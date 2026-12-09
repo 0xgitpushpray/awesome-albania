@@ -34,19 +34,34 @@ jobs:
           git add data/link-status.json
           git diff --cached --quiet || git commit -m "chore: refresh link check dates"
           git push
+      # One open "dead link" issue at a time: updated while links stay down,
+      # closed by the first run where every link answers.
       - name: Report dead links
-        if: steps.check.outputs.failed != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FAILED: ${{ steps.check.outputs.failed }}
         run: |
+          gh label create "dead link" --color B60205 --description "Reported by the weekly link check" 2>/dev/null || true
+          open=$(gh issue list --label "dead link" --state open --json number --jq '.[0].number // empty')
+          today=$(date +%Y-%m-%d)
+          if [ "$FAILED" = "0" ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "The link check on $today reached every resource."
+            fi
+            exit 0
+          fi
           {
-            echo "The weekly link check found resources that did not respond."
+            echo "The link check on $today found resources that did not respond."
             echo
             echo '```'
-            sed -n '/Unreachable:/,$p' link-report.txt
+            sed -n '/^Unreachable:/,$p' link-report.txt
             echo '```'
             echo
             echo "Fix the URL, mark the entry \`archived: true\`, or remove it."
           } > body.md
-          gh issue create --title "Dead links found ($(date +%Y-%m-%d))" --body-file body.md --label "dead link" || \
-          gh issue create --title "Dead links found ($(date +%Y-%m-%d))" --body-file body.md
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --title "Dead links found ($today)" --body-file body.md
+            gh issue comment "$open" --body "Still failing on $today; the list above is current."
+          else
+            gh issue create --title "Dead links found ($today)" --body-file body.md --label "dead link"
+          fi

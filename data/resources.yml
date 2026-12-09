@@ -530,7 +530,7 @@ resources:
     license: MIT
 
   - name: Laravel Lang · Albanian
-    url: https://github.com/Laravel-Lang/lang/tree/main/locales/sq
+    url: https://github.com/Laravel-Lang/mona/tree/main/src/Library/locales/sq
     desc: Community Albanian translations of Laravel's validation, auth and pagination messages.
     cat: dev
     via: Locale

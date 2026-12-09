@@ -152,7 +152,7 @@ Albanian-language data, NLP models, open government data, maps, localization and
 
 - [holidays (Python)](https://github.com/vacanza/holidays) - Public holiday calendars for Python with Albania (AL) and Kosovo (XK) built in.
 - [Day.js Albanian locale](https://github.com/iamkun/dayjs/blob/dev/src/locale/sq.js) - Albanian (sq) month names, weekdays and relative time strings for Day.js.
-- [Laravel Lang · Albanian](https://github.com/Laravel-Lang/lang/tree/main/locales/sq) - Community Albanian translations of Laravel's validation, auth and pagination messages.
+- [Laravel Lang · Albanian](https://github.com/Laravel-Lang/mona/tree/main/src/Library/locales/sq) - Community Albanian translations of Laravel's validation, auth and pagination messages.
 - [Unicode CLDR · Albanian](https://github.com/unicode-org/cldr/blob/main/common/main/sq.xml) - The locale data behind Intl and ICU, giving sq, sq-AL, sq-XK and sq-MK number, date and plural rules.
 
 ### Validation
