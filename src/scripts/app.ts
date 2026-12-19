@@ -2,6 +2,10 @@
 // keyboard stepping (/, j, k) and shareable URL state. The page is fully
 // rendered without this script; it only hides what doesn't match.
 
+import { initRide } from './ride';
+import { reletter as swingBoard } from './board';
+import { onFrame, clamp } from './scroll';
+
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -24,16 +28,29 @@ const boardNum = board.querySelector<HTMLElement>('.board-num')!;
 const boardUnit = board.querySelector<HTMLElement>('.board-unit')!;
 const regions = [...document.querySelectorAll<HTMLInputElement>('input[name="region"]')];
 
+const ride = initRide();
+const rail = document.querySelector<HTMLElement>('.board-rail')!;
+
+// A via line is a list of places, each tied to the part of the list it names,
+// so the board can mark the one you're reading.
+type Via = { key: string; label: string; el: HTMLElement }[];
 const cats = new Map(
   sections.map((s) => [
     s.dataset.cat!,
     {
       name: s.querySelector('.route-name')!.textContent!.trim(),
-      via: [...s.querySelectorAll<HTMLElement>('.leg')].map((l) => l.dataset.via!).join(' – '),
+      section: s,
+      legs: [...s.querySelectorAll<HTMLElement>('.leg')].map((l) => ({
+        key: `${s.dataset.cat}:${l.dataset.via}`,
+        label: l.dataset.via!,
+        el: l,
+      })) as Via,
     },
   ]),
 );
-const allVia = board.dataset.allVia!;
+const viaOfCats = (ids: string[]): Via =>
+  ids.map((id) => ({ key: id, label: cats.get(id)!.name, el: cats.get(id)!.section }));
+const allVia = viaOfCats([...cats.keys()]);
 
 const state = { to: '', q: '', region: '' };
 
@@ -80,7 +97,7 @@ function apply() {
     }
     running.set(id, routeTotal);
     section.hidden = sectionHits === 0;
-    if (sectionHits) hitCats.push(cats.get(id)!.name);
+    if (sectionHits) hitCats.push(id);
     count += sectionHits;
   }
 
@@ -108,13 +125,27 @@ function apply() {
   // The windshield board names where you're headed.
   const cat = state.to ? cats.get(state.to)! : null;
   let dest = cat ? cat.name : 'All destinations';
-  let via = cat ? cat.via : allVia;
+  let via: Via = cat ? cat.legs.filter((l) => !l.el.hidden) : allVia;
   if (state.q) {
     dest = `“${state.q.trim()}”`;
-    via = count ? hitCats.join(' – ') : 'no route yet';
+    via = viaOfCats(hitCats);
   }
   letterBoard(dest, via, count);
   announce(count, cat?.name ?? '');
+
+  // The ride's board follows the same search; the map lights the stops that have matches.
+  const headed = !!(state.q || state.to || state.region);
+  ride?.setHeaded(
+    headed
+      ? {
+          dest,
+          via: via.length ? via.map((v) => v.label).join(' – ') : 'no route yet',
+          count,
+          lit: new Set(state.to ? [state.to] : [...running].filter(([, n]) => n > 0).map(([id]) => id)),
+          searching: !!state.q,
+        }
+      : null,
+  );
 }
 
 // One polite, debounced announcement per settled change, never per keystroke.
@@ -132,8 +163,24 @@ function announce(count: number, catName: string) {
 let lastDest = boardText.textContent;
 let lastLettered = lastDest;
 let settle = 0;
-function letterBoard(dest: string, via: string, count: number) {
-  boardVia.textContent = via;
+let viaKey = '';
+let viaItems: (Via[number] & { span: HTMLElement })[] = [];
+function letterBoard(dest: string, via: Via, count: number) {
+  const key = via.map((v) => v.key).join('|');
+  if (key !== viaKey) {
+    viaKey = key;
+    boardVia.textContent = via.length ? '' : 'no route yet';
+    viaItems = via.map((v, i) => {
+      if (i) boardVia.append(' – ');
+      const span = document.createElement('span');
+      span.className = 'via-item';
+      span.textContent = v.label;
+      boardVia.append(span);
+      return { ...v, span };
+    });
+    here = -2;
+    wakeSpy();
+  }
   boardNum.textContent = String(count);
   boardUnit.textContent = count === 1 ? 'stop' : 'stops';
   if (dest === lastDest) return;
@@ -142,29 +189,52 @@ function letterBoard(dest: string, via: string, count: number) {
   // While typing, the board just updates; it's re-lettered once the query settles.
   clearTimeout(settle);
   if (typing) {
-    settle = window.setTimeout(() => reletter(dest), 400);
+    settle = window.setTimeout(() => reletter(dest, false), 400);
     return;
   }
   reletter(dest);
 }
 
-function reletter(dest: string) {
+function reletter(dest: string, wipe = true) {
   if (dest === lastLettered) return;
   lastLettered = dest;
-  if (reduceMotion.matches) return;
-  // Re-lettered by hand: the new destination is written on left to right,
-  // and the card swings a little on its hook.
-  boardText.animate(
-    [
-      { clipPath: 'inset(-10% 100% -10% 0)', opacity: 0.4 },
-      { clipPath: 'inset(-10% 0 -10% 0)', opacity: 1 },
-    ],
-    { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-  );
-  board.animate(
-    [{ rotate: '-0.5deg' }, { rotate: '0.7deg', offset: 0.35 }, { rotate: '-0.5deg' }],
-    { duration: 520, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
-  );
+  swingBoard(board, boardText, { wipe });
+}
+
+// ── Reading down the list ──
+// The via line marks the part of the list under the rail, and a hairline
+// along the rail fills with how far through the list you are.
+let here = -2;
+let read = -1;
+let spyStop: (() => void) | null = null;
+function wakeSpy() {
+  if (!spyStop) spyStop = onFrame(spy);
+}
+function spy() {
+  const box = routes.getBoundingClientRect();
+  const vh = innerHeight;
+  const r = clamp(-box.top / Math.max(1, box.height - vh));
+  if (Math.abs(r - read) > 0.001) {
+    read = r;
+    rail.style.setProperty('--read', r.toFixed(4));
+  }
+  if (box.bottom < 0 || box.top > vh) return;
+  const line = rail.getBoundingClientRect().bottom + 24;
+  let at = -1;
+  viaItems.forEach((v, i) => {
+    if (!v.el.hidden && v.el.getBoundingClientRect().top <= line) at = i;
+  });
+  if (at === here) return;
+  viaItems[here]?.span.classList.remove('is-here');
+  here = at;
+  const item = viaItems[at];
+  if (!item) return;
+  item.span.classList.add('is-here');
+  // Keep the marked place on the board even when the via line runs long.
+  const box2 = boardVia.parentElement!;
+  const left = item.span.offsetLeft - box2.offsetLeft;
+  if (left + item.span.offsetWidth > box2.clientWidth + box2.scrollLeft || left < box2.scrollLeft)
+    box2.scrollLeft = Math.max(0, left - 48);
 }
 
 function update() {
@@ -252,3 +322,6 @@ document.addEventListener('keydown', (e) => {
 readUrl();
 input.value = state.q;
 apply();
+wakeSpy();
+// A shared link to a search or a route opens on the list, not the ride.
+if (state.q || state.to || state.region) routes.scrollIntoView({ block: 'start' });

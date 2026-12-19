@@ -4,10 +4,23 @@ import '@fontsource/permanent-marker/latin-400.css';
 import '../styles/global.css';
 import Icon from '../components/Icon.astro';
 import { getSite, formatDate, REGION_LABEL, REPO, ISSUE_FORM, DATA_FILE, EDIT_DATA } from '../lib/site';
+import { buildRoute } from '../lib/map';
+import { ALBANIA, KOSOVO, NEIGHBOURS, LAKES } from '../lib/map-shapes';
 
 const { sections, total, lastChecked } = await getSite();
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const pad = (n: number) => String(n).padStart(3, '0');
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const route = buildRoute(sections.length);
+// What the windshield board says at each stop of the ride.
+const rideStops = sections.map((s, i) => ({
+  id: s.id,
+  name: s.name,
+  sq: s.sq,
+  count: s.count,
+  via: s.groups.map((g: any) => g.via).join(' – '),
+  town: route.towns.find((t) => t.stop === i)!.name,
+}));
 const title = 'Awesome Albania';
 const description = `A curated, link-checked list of ${total} Albanian datasets, NLP tools, open data, communities and developer resources.`;
 const allVia = sections.map((s) => s.name).join(' – ');
@@ -27,11 +40,13 @@ const allVia = sections.map((s) => s.name).join(' – ');
     <meta property="og:type" content="website" />
     <meta property="og:url" content={new URL(base, Astro.site)} />
     <meta name="theme-color" content="#0f4c5c" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
   <body>
     <a class="skip" href="#routes">Skip to the list</a>
 
-    <header class="windshield">
+    <header class="windshield ride" id="ride" data-total={total} data-stops={JSON.stringify(rideStops)}>
+      <div class="ride-pin">
       <div class="bar wrap">
         <a class="wordmark" href={base} aria-label="Awesome Albania, home">
           <span class="wordmark-a">Awesome</span><span class="wordmark-b">Albania</span>
@@ -52,7 +67,7 @@ const allVia = sections.map((s) => s.name).join(' – ');
         </nav>
       </div>
 
-      <div class="wrap intro">
+      <div class="wrap ride-grid">
         <h1 class="lede">
           Albanian datasets, tools, communities and developer resources. Curated, and every link checked.
         </h1>
@@ -77,6 +92,93 @@ const allVia = sections.map((s) => s.name).join(' – ');
             </button>
           </div>
         </form>
+
+        <figure class="ride-map" style={`--map-ratio: ${route.width} / ${route.height}`}>
+          <svg
+            class="map"
+            viewBox={`0 0 ${route.width} ${route.height}`}
+            role="img"
+            aria-labelledby="map-title"
+          >
+            <title id="map-title">
+              Route map of Albania and Kosovo: one furgon line from Prishtinë to Sarandë, stopping once for each of the
+              {sections.length} sections of the list.
+            </title>
+            <defs>
+              <radialGradient id="near-fade" cx="50%" cy="50%" r="62%">
+                <stop offset="70%" stop-color="#fff"></stop>
+                <stop offset="100%" stop-color="#fff" stop-opacity="0"></stop>
+              </radialGradient>
+              <mask id="near-mask" maskUnits="userSpaceOnUse" x="0" y="0" width={route.width} height={route.height}>
+                <rect width={route.width} height={route.height} fill="url(#near-fade)"></rect>
+              </mask>
+            </defs>
+            <path class="map-near" d={NEIGHBOURS} mask="url(#near-mask)"></path>
+            <path class="map-home" d={ALBANIA}></path>
+            <path class="map-home" d={KOSOVO}></path>
+            <path class="map-lake" d={LAKES}></path>
+            <path class="line-ghost" d={route.whole}></path>
+            <g class="line-legs">
+              {route.legs.map((d) => <path class="line-case" d={d} pathLength="1" />)}
+              {route.legs.map((d) => <path class="line-ink" d={d} pathLength="1" />)}
+            </g>
+            {
+              route.towns.map((t) =>
+                t.stop < 0 ? (
+                  <circle class="town" cx={t.x} cy={t.y} r="2.6" />
+                ) : (
+                  <circle class="stop-dot" cx={t.x} cy={t.y} r="5.5" data-stop={t.stop} />
+                ),
+              )
+            }
+            <g class="rider" transform={`translate(${route.towns[0].x} ${route.towns[0].y})`}>
+              <circle class="rider-halo" r="13"></circle>
+              <circle class="rider-dot" r="6.5"></circle>
+            </g>
+          </svg>
+          {
+            route.towns.map((t) => (
+              <span
+                class:list={['town-tag', { 'is-stop': t.stop >= 0 }]}
+                data-side={t.side}
+                data-stop={t.stop >= 0 ? t.stop : undefined}
+                style={`left: ${t.left}%; top: ${t.top}%`}
+                aria-hidden="true"
+              >
+                {t.stop >= 0 && <b class="tag-plate">{pad2(t.stop + 1)}</b>}
+                <span class="tag-name">{t.name}</span>
+              </span>
+            ))
+          }
+        </figure>
+
+        <div class="ride-board" aria-hidden="true">
+          <p class="ride-read">
+            <span class="ride-where">Prishtinë – Sarandë</span>
+            <span class="ride-tally"><b class="ride-passed">{total}</b> stops on the line</span>
+          </p>
+          <div class="board ride-sign">
+            <p class="board-dest">
+              <Icon name="arrow-right" size={26} class="board-arrow" />
+              <span class="board-text">All destinations</span>
+            </p>
+            <p class="board-via">
+              <span class="board-via-label">via</span> <span class="board-via-text">{allVia}</span>
+            </p>
+            <p class="board-count"><b class="board-num">{total}</b> <span class="board-unit">stops</span></p>
+          </div>
+        </div>
+
+        <div class="ride-foot">
+          <ol class="ride-steps" role="list" aria-hidden="true">
+            {sections.map(() => <li></li>)}
+          </ol>
+          <a class="ride-jump" href="#routes">
+            <span class="ride-jump-text">Jump to the list</span>
+            <Icon name="arrow-down" size={18} />
+          </a>
+        </div>
+      </div>
       </div>
     </header>
 
@@ -107,7 +209,7 @@ const allVia = sections.map((s) => s.name).join(' – ');
 
     <main id="routes" class="routes wrap" tabindex="-1">
       <div class="board-rail">
-        <div class="board" id="board" data-all-via={allVia} data-total={total}>
+        <div class="board" id="board">
           <p class="board-dest">
             <Icon name="arrow-right" size={26} class="board-arrow" />
             <span class="board-text">All destinations</span>
