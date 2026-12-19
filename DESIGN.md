@@ -10,6 +10,7 @@ colors:
   red: "#c21f17"
   red-ground: "#c21f17"
   yellow: "#f2c200"
+  line: "#ff6f61"
   ground: "#eceeec"
   ground-2: "#e0e4e1"
   ink: "#16161a"
@@ -196,6 +197,7 @@ The world explicitly refuses the category default of a sidebar plus a grid of ta
 - Marker caps only on sign cards; condensed Archivo caps for labels; Archivo for all reading.
 - Hairline-ruled rows, zero-padded stop numbers, tabular figures, stamped statuses; archived entries are struck through, never removed.
 - One signature motion: the board re-letters left to right and swings on its hook.
+- One authored scroll moment, the Ride: the windshield pins while a furgon line draws itself across the map of Albania and Kosovo, and the board re-letters at every stop.
 
 ## Colors
 
@@ -305,8 +307,18 @@ Hung white sign cards, one per category, in a reflowing row.
 
 ### Windshield Board (signature)
 The sticky board at the head of the list. Red arrow, marker destination, a heavy tabular stop count right-aligned, and a red via-line row ("via" in Faded Marker, then the route names, ellipsised on one line). Hung at -0.5deg from its top edge.
-- **Re-lettering:** when the destination changes (board picked, or a query settles 400ms after the last keystroke), the new text is written on left to right with a clip-path wipe (`inset(-10% 100% -10% 0)` to `inset(-10% 0 -10% 0)`, opacity 0.4 to 1, 380ms, `cubic-bezier(0.22, 1, 0.36, 1)`), while the card swings on its hook (-0.5deg to +0.7deg at 35% and back, 520ms, `cubic-bezier(0.33, 1, 0.68, 1)`). The count and via line update without animation.
+- **Re-lettering:** when the destination changes (board picked, or a query settles 400ms after the last keystroke), the new text is written on left to right with a clip-path wipe (`inset(-10% 100% -10% 0)` to `inset(-10% 0 -10% 0)`, opacity 0.4 to 1, 380ms, `cubic-bezier(0.22, 1, 0.36, 1)`), while the card swings on its hook (-0.5deg to +0.7deg at 35% and back, 520ms, `cubic-bezier(0.33, 1, 0.68, 1)`). The count and via line update without animation. A typed query is already legible while you type, so when it settles the card only swings, with no wipe.
 - **Reduced motion:** the re-letter and swing are skipped; the text simply changes.
+- **Reading position:** with no filter, the via line lists every destination; while you read down the list, the one under the rail is set in Card Ink at weight 800 (still two inks), and the via line scrolls sideways so it stays visible. Filtered to one destination, the same marking follows its via stops. A 2px Red Ground hairline along the rail's bottom edge fills with how far through the list you are.
+
+### The Ride (signature)
+The windshield band is also a pinned stage, 300svh tall, whose 100svh pin carries the frit dots and sun strip. Left: the lede as a headline, the "Ku po shkon?" search, a readout line and a second windshield board. Right: a route map drawn from Natural Earth (public domain) shapes, Albania and Kosovo filled at 6% white with an On-Teal-2 hairline border, neighbours as faded 13% hairlines, lakes cut out in Teal 900.
+- **The line:** one furgon road through real towns, Prishtinë to Sarandë, cut into one leg per stop (one stop per destination, in list order). Each leg is a 4px Line coral stroke over a 9px Teal 950 casing, drawn with `stroke-dashoffset` on `pathLength="1"`; a dotted On-Teal-2 ghost shows the whole road from the start. Coral is the red marker lifted to read on glass; it is used for nothing else.
+- **Beats:** scroll progress 0–0.04 waits at the first stop; the first notch of scroll lights the first stop; 0.04–0.90 is split into one slice per leg, travel (smoothstep, ending exactly as the van reaches the stop, so dot, plate and board change on the same frame) then a hold; from 0.93 the board letters "Pick a destination" and the boards below take over. Drawn progress eases toward the scrollbar (0.16 per 60Hz frame); page scrolling itself is never smoothed or hijacked.
+- **At each stop:** a Signal Yellow rider dot sits on the stop, its plate turns yellow (current) and earlier plates turn white (passed), the readout reads "Ndalesa 03 · Tiranë" with a running tally, step bars fill, and the board re-letters with the destination's name, via stops and count.
+- **Headed:** a search, destination or region hands the board over: the whole line shows, the stops with matches light yellow, the rest of the line draws in (420ms) as the van steps off, the board letters the query or route, "Jump to the list" becomes "Show N stops", and the stage folds to one screen so results sit right under it (the view is held in place while it folds).
+- **Phones:** the map sits between the search and the board; plates only, plus the name of the current town.
+- **Reduced motion:** no travel between stops: each leg appears whole on arrival and the dot steps from stop to stop with the scrollbar; plates keep their 150ms colour fades; boards change without re-lettering. **No script, or a screen under 540px tall:** the finished line on one plain screen.
 
 ### Buttons
 - **Shape:** gently squared (3px), 46px tall, 18px side padding, Archivo 650 at 0.9375rem, optional trailing or leading 16 to 17px icon.
